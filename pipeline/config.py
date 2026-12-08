@@ -728,8 +728,22 @@ def _validate_params(kwargs: Dict[str, object]) -> None:
     if isinstance(target_params, TargetParams) and str(target_params.label).strip():
         try:
             import data_prep.labels  # noqa: F401 触发注册
+            from data_prep.labels.registry import find_definition as _find_definition
             from data_prep.labels.registry import resolve_label as _resolve_label
-            defn, _name_params, _horizon = _resolve_label(target_params.label)
+            # 先定位定义（不解析 horizon），再取当前实验配置中该定义的 params
+            _defn_probe = _find_definition(target_params.label)
+            _effective_params: Optional[dict] = None
+            if isinstance(data_prep_params, DataPrepParams):
+                _params_key = _defn_probe.params_key
+                _cfg_params = (
+                    (data_prep_params.labels.params or {}).get(_params_key)
+                    if _params_key else None
+                )
+                if isinstance(_cfg_params, dict):
+                    _effective_params = dict(_cfg_params)
+            defn, _name_params, _horizon = _resolve_label(
+                target_params.label, params=_effective_params
+            )
             _target_horizon = _horizon
         except ValueError as exc:
             raise ValueError(

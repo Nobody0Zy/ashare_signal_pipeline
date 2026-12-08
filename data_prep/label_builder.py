@@ -17,7 +17,7 @@ import pandas as pd
 from .ids import canonical_json
 from .labels.base import LabelContext, LabelDefinition, build_label_sym_arrays, validate_label_frame
 from .labels.cache import is_valid, save
-from .labels.registry import resolve_label
+from .labels.registry import find_definition, resolve_label
 
 
 def _compute_label_params_hash(
@@ -134,12 +134,22 @@ def ensure(config_dict: dict, samples_id: str, label_name: str) -> List[Path]:
     """
     from .datebar import load_datebar
 
-    # 解析定义
-    definition, _, _ = resolve_label(label_name)
-
     data_cfg: dict = config_dict.get("data", {})
     prepared_root = data_cfg.get("prepared_dir", "data/prepared")
     labels_dir = Path(data_cfg.get("labels_dir", "data/labels"))
+
+    # 取当前实验配置中该定义的 params（取不到才回落 default_params），再解析标签名
+    dp_cfg: dict = config_dict.get("data_prep", {})
+    labels_cfg: dict = dp_cfg.get("labels", {})
+    labels_params: dict = labels_cfg.get("params", {})
+    drop_blocked = bool(labels_cfg.get("drop_blocked_entries", True))
+
+    key = find_definition(label_name).params_key
+    effective_params = labels_params.get(key) if key else None
+    definition, _, _ = resolve_label(
+        label_name,
+        params=effective_params if isinstance(effective_params, dict) else None,
+    )
 
     # 读取 manifest
     manifest_path = Path(prepared_root) / samples_id / "manifest.json"
@@ -150,12 +160,6 @@ def ensure(config_dict: dict, samples_id: str, label_name: str) -> List[Path]:
     samples_set_hash: str = manifest["samples_set_hash"]
 
     # 组装参数
-    dp_cfg: dict = config_dict.get("data_prep", {})
-    labels_cfg: dict = dp_cfg.get("labels", {})
-    labels_params: dict = labels_cfg.get("params", {})
-    drop_blocked = bool(labels_cfg.get("drop_blocked_entries", True))
-
-    key = definition.params_key
     if key and key in labels_params:
         raw_params = dict(labels_params[key])
     else:

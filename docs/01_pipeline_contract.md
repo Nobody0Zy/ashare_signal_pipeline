@@ -119,6 +119,7 @@ step1 支持两种输入模式，由配置 `input.mode` 控制：
 - `samples_id` 由参数哈希与 datebar 指纹派生，不手写；
 - step1 完成后，`details.samples_id` 写入 state；runner 下次对比 `samples_id` / `label_hash` / `datebar_fingerprint` 决定是否重跑；
 - 两种模式的 `holding_clean.parquet` 结构相同，后续步骤行为一致。
+- 未来收益标签的端点价格口径由 `data_prep.labels.params.future_return.price` 决定（`entry` / `exit` 取 `open` 或 `close`，默认 `open/close`）；该口径计入 `label_params_hash`。**报告必须带口径说明**，不得只写 `target_future_{h}d` 而不注明两端价格。
 
 | 模式 | 用法 | 语义 |
 | :--- | :--- | :--- |

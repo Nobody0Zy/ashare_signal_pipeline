@@ -173,6 +173,12 @@
 
 规则：每个里程碑的 Gate 固定输出 `verify_report_M<k>.json`；探索性运行一律 `--report "$env:TEMP\..."`。
 
+### 🔴 L-19 参数化改造必须同时改「进哈希」与「进实现」
+
+现象：v1.1.1 的 `future_return` 把 `params.price` 计入 `label_params_hash`，但 `compute()` 不读它；两种口径产出不同 hash、相同数值。升级到 v1.1.2 让实现生效后，旧缓存会以新 hash 命中，读到与配置不符的数值，且**无任何报错**。
+
+规则：新增/启用一个参数时，成对检查三处——① `_get_public_params` 是否收录（键不以 `_` 开头）；② `compute()` / 目标函数是否真的消费它；③ 缓存失效策略是否随之重建。任何一处缺失，先删旧产物或改 `spec_version`，再发布。验收侧双向核对：`_index.json` 的 `params_hash` 与实算数值必须同时改变。
+
 ---
 
 ## 6. 交付与流程

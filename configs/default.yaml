@@ -213,5 +213,7 @@ data_prep:
   labels:
     drop_blocked_entries: true  # 开盘涨停建仓日置 NaN
     params:
-      future_return: {horizons: [5, 10, 20, 40]}
+      future_return:
+        horizons: [5, 10, 20, 40]
+        price: {entry: open, exit: close}  # 端点价格口径；open→open 需显式写 exit: open
       trend_quality: {horizon: 20}

@@ -73,12 +73,18 @@
 
 | `name_pattern` | 参数键 | `horizon_of()` | 描述 |
 |----------------|--------|---------------|------|
-| `^target_future_(\d+)d$` | `future_return` | 正则提取的 `h`（天数） | 未来 h 日非停牌收益率 |
+| `^target_future_(\d+)d$` | `future_return` | 正则提取的 `h`（天数） | 未来 h 日非停牌收益率；两端价格由 `params.price.entry` / `params.price.exit`（各取 `open` 或 `close`，默认 `open/close`）选择 |
 | `^target_trend_quality_(\d+)d$` | `trend_quality` | 正则提取的 `h` | 未来 h 日趋势质量（收益/最大回撤） |
 | `^target_holding_return$` | — | None（horizon=0） | 旧 holding_file 的实际持仓收益率 |
 
 **使用 `name_pattern` 的原因**: 一个定义可产出多个标签名（如 `target_future_5d`、`target_future_10d` 等），
 用 pattern 而不是固定名称以避免代码里出现标签名字面量。
+
+**`future_return` 的 `horizons` 与 `price`**:
+- `horizons` 默认 `[5, 10, 20, 40]`；实验侧可给 `[5, 15, 30, 45, 60, 90]`，此时内核不写死档位。
+- 6 档时 `target.horizon_days` 必须等于所选 `h`（V4 校验），且 `time_split.buffer_trading_days >= max(horizons)`（V5 校验，90 档即 `>= 90`；不得关闭 `enforce_buffer` 绕过）。
+- `price` 的键必须以非 `_` 开头；以 `_` 开头会被 `_get_public_params` 过滤掉，导致两种口径命中同一缓存、读到错误数值。
+- 默认 `open/close` 与 v1.1.1 逐值相等；切换默认口径需先做对照实验（见 `docs/16_potential_risks.md` PR-011）。
 
 ---
 

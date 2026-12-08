@@ -212,3 +212,16 @@
 2. **归因前先 diff 配置。** 任何「单变量」「干净对比」的声称，都应能一键列出两个 config 的字段差异。
 3. **指标语义先定义、再使用。** P-07 源于两类指标被当成同一件事。
 4. **容量与特征、排序与分层、筛选与去重**——这三组概念在第一轮中都被混淆过，新谱系中应作为固定检查项。
+
+---
+
+## 7. 缓存与数据一致性
+
+### 🔴 P-23 参数进了哈希却未进实现（缓存键撒谎）
+
+| 项 | 内容 |
+| :--- | :--- |
+| 现象 | v1.1.1 的 `future_return` 把 `params.price` 计入 `label_params_hash`，但 `compute()` 完全忽略它；两种口径产出**不同 hash、相同数值** |
+| 影响 | 在 v1.1.1 上用 `price.exit=open` 产出的标签，升级到 v1.1.2（实现生效）后，同一 `samples_id + params` 会命中旧缓存，读到的是 open/close 的数值而配置声明为 open/open —— **静默的数据错误**，不报错、不重建 |
+| 规避 | ① 新增参数时必须同时确认「进哈希」与「进实现」两件事成对完成；② 升级实现前，先删掉或备份该参数下的旧 `data/labels/<samples_id>/` 再重建；③ 验收时用 `_index.json` 的 `params_hash` 与实算数值双向核对（v1.1.2 交付时实测踩到，需手动删除旧目录后重建才得到正确数值） |
+| 证据 | `data_prep/labels/future_return.py` 的 `compute()`（v1.1.1 无 price 分支）+ `label_builder._get_public_params`（不滤 `price`）；v1.1.2 在真实数据上实测：改前 open/open 与 open/close 逐值相同、hash 不同 |

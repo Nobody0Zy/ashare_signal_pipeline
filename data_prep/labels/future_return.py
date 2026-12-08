@@ -23,7 +23,12 @@ class FutureReturnDefinition(LabelDefinition):
     name_pattern: str = r"^target_future_(\d+)d$"
     params_key: str = "future_return"
     spec_version: int = 1
-    default_params: dict = {"horizons": [5, 10, 20, 40], "drop_blocked_entries": True}
+    default_params: dict = {
+        "horizons": [5, 10, 20, 40],
+        "drop_blocked_entries": True,
+        # 端点价格口径：默认入场 open / 出场 close；open→open 由 price.exit: open 显式选择
+        "price": {"entry": "open", "exit": "close"},
+    }
 
     def label_names(self, params: dict) -> List[str]:
         horizons = params.get("horizons", self.default_params["horizons"])
@@ -42,6 +47,26 @@ class FutureReturnDefinition(LabelDefinition):
             )
         return h
 
+    def _resolve_price_fields(self, params: dict) -> tuple[str, str]:
+        """解析端点价格列名（entry / exit），缺省回落 default_params，非法值即抛错。"""
+        default_price = self.default_params["price"]
+        price_cfg = params.get("price", default_price)
+        if price_cfg is None:
+            price_cfg = default_price
+        if not isinstance(price_cfg, dict):
+            raise ValueError(
+                "params['price'] 须为 dict（如 {'entry': 'open', 'exit': 'close'}），"
+                f"实际为 {type(price_cfg).__name__}"
+            )
+        entry_field = str(price_cfg.get("entry", default_price["entry"]))
+        exit_field = str(price_cfg.get("exit", default_price["exit"]))
+        invalid = {entry_field, exit_field} - {"open", "close"}
+        if invalid:
+            raise ValueError(
+                f"params['price'] 含非法价格列名 {sorted(invalid)}，仅允许 ['close', 'open']"
+            )
+        return entry_field, exit_field
+
     def compute(
         self,
         samples: pd.DataFrame,
@@ -50,6 +75,7 @@ class FutureReturnDefinition(LabelDefinition):
     ) -> Dict[str, pd.DataFrame]:
         horizons: list = list(params.get("horizons", self.default_params["horizons"]))
         drop_blocked: bool = bool(params.get("drop_blocked_entries", True))
+        entry_field, exit_field = self._resolve_price_fields(params)
 
         n = len(samples)
         sample_ids = samples["sample_id"].to_numpy(dtype="int64")
@@ -77,6 +103,9 @@ class FutureReturnDefinition(LabelDefinition):
             idxd_np = arr["idxd"].astype("int64")  # non-paused idxd (sorted)
             close_np = arr["close"].astype("float64")
             open_np = arr["open"].astype("float64")
+            price_arrays = {"open": open_np, "close": close_np}
+            entry_arr = price_arrays[entry_field]
+            exit_arr = price_arrays[exit_field]
             marks_np = arr["marks"].astype("int64")
             n_arr = len(idxd_np)
             if n_arr == 0:
@@ -87,7 +116,7 @@ class FutureReturnDefinition(LabelDefinition):
             valid_entry = e_arr < n_arr
             e_clipped = np.minimum(e_arr, n_arr - 1)
 
-            entry_open = np.where(valid_entry, open_np[e_clipped], np.nan)
+            entry_price = np.where(valid_entry, entry_arr[e_clipped], np.nan)
             entry_marks = np.where(valid_entry, marks_np[e_clipped], 0)
             blocked = (entry_marks & (1 << 11)) != 0  # 开盘涨停 bit 11
 
@@ -100,11 +129,11 @@ class FutureReturnDefinition(LabelDefinition):
                 exit_e = e_arr + h
                 valid_exit = valid_entry & (exit_e < n_arr)
                 exit_clipped = np.minimum(exit_e, n_arr - 1)
-                exit_close = np.where(valid_exit, close_np[exit_clipped], np.nan)
+                exit_price = np.where(valid_exit, exit_arr[exit_clipped], np.nan)
 
-                # target = exit_close / entry_open - 1
-                valid_div = valid_exit & (entry_open != 0)
-                t = np.where(valid_div, exit_close / entry_open - 1, np.nan)
+                # target = exit_price / entry_price - 1（公式不变，仅端点列由 price 参数选择）
+                valid_div = valid_exit & (entry_price != 0)
+                t = np.where(valid_div, exit_price / entry_price - 1, np.nan)
                 if drop_blocked:
                     t = np.where(valid_entry & blocked, np.nan, t)
 

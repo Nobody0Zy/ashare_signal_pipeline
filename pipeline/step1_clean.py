@@ -86,7 +86,7 @@ def _clean_samples(paths: Paths, params: PipelineParams, mode: str) -> Dict[str,
     """samples 模式：从样本集 + 标签文件组合 holding_clean.parquet（§3.3 / §6.3）。"""
     # 惰性导入（§6.2 不变量 3：pipeline 只在函数内惰性 import data_prep）
     from data_prep.ids import derive_datebar_fingerprint  # noqa: PLC0415
-    from data_prep.labels.registry import resolve_label   # noqa: PLC0415
+    from data_prep.labels.registry import find_definition, resolve_label   # noqa: PLC0415
 
     # 1. 解析标签名（同时验证标签名合法；§3.3 规则 5）
     source = str(params.target.source).strip()
@@ -94,7 +94,11 @@ def _clean_samples(paths: Paths, params: PipelineParams, mode: str) -> Dict[str,
         label_name = "target_holding_return"
     else:
         label_name = str(params.target.label).strip()
-    resolve_label(label_name)  # 触发注册表校验
+    # 与 pipeline.config V4 同源：取当前实验配置中该定义的 params（取不到才回落默认）
+    _label_params = params.data_prep.labels.params or {}
+    _key = find_definition(label_name).params_key
+    _effective = _label_params.get(_key) if _key else None
+    resolve_label(label_name, params=_effective if isinstance(_effective, dict) else None)
 
     # 2. 计算 datebar_fingerprint（§3.4 双重校验；与 _clean_datebar 的加载显式分离，§6.2 不变量 10）
     datebar_fingerprint = derive_datebar_fingerprint(paths.raw_datebar)

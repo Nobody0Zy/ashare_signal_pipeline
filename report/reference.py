@@ -87,13 +87,15 @@ step4 执行以下流程：
 
 | 标签 | 入场 | 出场 | 公式 | 注意事项 |
 |:---|:---|:---|:---|:---|
-| `target_future_Nd` | `signal_date` 之后首个非停牌日 `open` | 第 N 个非停牌日 `close` | `close / open − 1` | 实际跨 N+1 个交易时段（N 个隔夜 + N+1 个日内）；入场为开盘、出场为收盘，价格类型不对称 |
+| `target_future_Nd` | `signal_date` 之后首个非停牌日的 `entry` 价 | 第 N 个非停牌日的 `exit` 价 | `exit / entry − 1` | `entry`/`exit` 由 `data_prep.labels.params.future_return.price` 选择（各取 `open` 或 `close`，默认 `open/close`）；默认口径跨 N+1 个交易时段且两端价格类型不对称 |
 | `target_holding_return` | 持仓记录原始 `entry_date` | 持仓记录原始 `exit_date` | 持仓记录的实际收益 | 与旧卖出规则耦合，覆盖率低，仅诊断用 |
 | `target_trend_quality_20d` | 同 `target_future_20d` | 同 `target_future_20d` | `future_20d_return / max_drawdown`；回撤 ≤ 1e-6 时为空 | 量纲不是收益率；不同于 Sharpe |
 
-> ⚠️ **口径说明**：`target_future_Nd` 的入场取「次一非停牌日 open」、出场取「第 N 个非停牌日 close」，
-> 存在端点价格类型不对称（集合竞价 vs 收盘）的待议项（`docs/16_potential_risks.md` PR-011）；
-> 本参考页只陈述当前口径，不宣称其为最优或标准做法。
+> ⚠️ **口径说明**：`target_future_Nd` 的入场取「次一非停牌日的 `entry` 价」、出场取「第 N 个非停牌日的 `exit` 价」，
+> 两端由配置 `data_prep.labels.params.future_return.price` 决定（`entry` / `exit` 各取 `open` 或 `close`，默认 `open/close`）。
+> 默认 `open/close` 实际跨 N+1 个交易时段且两端价格类型不对称（集合竞价 vs 收盘，见 `docs/16_potential_risks.md` PR-011）；
+> 配置 `price: {entry: open, exit: open}` 时恰好覆盖 N 个时段且两端同为开盘价。
+> 引用 `target_future_Nd` 的结论必须注明本次运行实际使用的两端价格；本参考页只陈述口径，不宣称其为最优或标准做法。
 """,
     "R6": """\
 ## R6 术语表
